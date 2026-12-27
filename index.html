@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#155eef">
+<meta name="description" content="CurveX — Plot mathematical functions instantly.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<title>CurveX — Function Plotter</title>
+<style>
+:root{color-scheme:light;--bg:#f3f7ff;--panel:#fff;--line:#d9e5f7;--text:#142b4d;--muted:#617895;--accent:#1769ee;--accent-soft:#eaf2ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#f7faff,#eaf2ff);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:1000px;margin:auto;padding:26px 16px 42px}.head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:22px}.brand-wrap{display:flex;align-items:center;gap:12px}.logo{width:52px;height:52px;flex:none}.brand{font-size:clamp(27px,5vw,38px);font-weight:850;letter-spacing:-1.4px;color:#123c83}.brand span{color:#1769ee}.sub{color:var(--muted);font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;margin:15px 0;box-shadow:0 12px 32px #1a4d8b0c}
+label{display:block;font-weight:750;margin-bottom:10px}.entry{display:flex;gap:10px}.entry input{min-width:0;flex:1;background:#fbfdff;border:1px solid #c7d8f2;border-radius:12px;color:#142b4d;padding:14px;font-size:18px;direction:ltr;text-align:left;outline:none}.entry input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #1769ee18}
+button{border:0;border-radius:12px;padding:12px 18px;background:var(--accent);color:white;font-weight:750;font-size:15px;cursor:pointer;transition:background .15s,transform .15s}button:hover{background:#0c53cc}button:active{transform:translateY(1px)}button.secondary{background:#edf4ff;color:#174b98;border:1px solid #d5e4fb}button.secondary:hover{background:#dceaff}.examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.examples button{font-size:13px;padding:8px 12px}
+.error{color:#c62828;min-height:22px;margin-top:9px;font-size:14px}.graph-wrap{height:min(62vh,520px);min-height:300px;position:relative;background:#fff;border:1px solid #d5e3f7;border-radius:15px;overflow:hidden}.graph-wrap canvas{width:100%;height:100%;display:block}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.toolbar button{padding:9px 13px}.hint{color:var(--muted);font-size:13px;line-height:1.7;margin-top:12px}.legend{display:flex;align-items:center;gap:8px;font-size:14px;color:#234a7e}.dot{width:10px;height:10px;border-radius:50%;background:#1769ee}.footer{text-align:center;color:#8194ad;font-size:12px;margin-top:24px}
+@media(max-width:560px){main{padding:17px 12px}.entry{flex-direction:column}.entry button{width:100%}.card{padding:15px}.head{align-items:flex-start}}
+</style>
+</head>
+<body><main>
+<header class="head"><div class="brand-wrap"><img class="logo" src="logo.svg" alt="CurveX logo"><div><div class="brand">Curve<span>X</span></div><div class="sub">Graph. Explore. Learn.</div></div></div><div class="sub">Interactive Function Plotter</div></header>
+<section class="card">
+<label for="fn">Enter a function: <span style="color:#1769ee">f(x) =</span></label>
+<div class="entry"><input id="fn" value="x^2 - 4" autocomplete="off" spellcheck="false" aria-label="Enter a mathematical function"><button id="draw">Plot function</button></div>
+<div class="examples"><button class="secondary" data-f="x^2">x²</button><button class="secondary" data-f="2*x+1">2x + 1</button><button class="secondary" data-f="sin(x)">sin(x)</button><button class="secondary" data-f="cos(x)">cos(x)</button><button class="secondary" data-f="sqrt(x)">√x</button><button class="secondary" data-f="ln(x)">ln(x)</button></div>
+<div class="error" id="error" role="status"></div>
+<div class="legend"><span class="dot"></span><span id="legend">f(x) = x² − 4</span></div>
+</section>
+<section class="card">
+<div class="graph-wrap"><canvas id="plot" aria-label="Function graph"></canvas></div>
+<div class="toolbar"><button class="secondary" id="minus">− Zoom out</button><button class="secondary" id="plus">+ Zoom in</button><button class="secondary" id="reset">Reset view</button><button class="secondary" id="install" hidden>Install app</button></div>
+<div class="hint">Drag the graph to pan. Use your mouse wheel or the zoom buttons to change the scale. Try x^2, sin(x), sqrt(x), or ln(x). Trigonometric functions use radians.</div>
+</section>
+<div class="footer">CurveX · Version 1.0 · Works on phones and computers</div>
+</main>
+<script>
+const input=document.getElementById('fn'), canvas=document.getElementById('plot'), ctx=canvas.getContext('2d'), errorBox=document.getElementById('error'), legend=document.getElementById('legend');
+let centerX=0,centerY=0,scale=48,compiled=null,drag=null,installPrompt=null;
+function tokenize(s){
+ s=s.toLowerCase().replace(/π/g,'pi').replace(/\s+/g,'');
+ const tokens=[];let i=0;
+ while(i<s.length){
+  const rest=s.slice(i);let m;
+  if((m=rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/))){tokens.push({t:'n',v:Number(m[0])});i+=m[0].length;continue}
+  if((m=rest.match(/^[a-z]+/))){tokens.push({t:'id',v:m[0]});i+=m[0].length;continue}
+  if('+-*/^(),'.includes(s[i])){tokens.push({t:s[i],v:s[i]});i++;continue}
+  throw Error('Unknown character: '+s[i]);
+ }
+ // multiplication such as 2x and 2(x+1)
+ const out=[];
+ for(let j=0;j<tokens.length;j++){
+  const a=out[out.length-1],b=tokens[j];
+  if(a && (a.t==='n'||a.t==='id'||a.t===')') && (b.t==='n'||b.t==='id'||b.t==='(') &&
+     !(a.t==='id' && ['sin','cos','tan','sqrt','abs','ln','log','exp'].includes(a.v) && b.t==='(')) out.push({t:'*',v:'*'});
+  out.push(b);
+ }
+ return out;
+}
+function parse(source){
+ const ts=tokenize(source);let p=0;
+ const peek=()=>ts[p], take=()=>ts[p++];
+ function primary(){
+  const t=take();if(!t)throw Error('Please complete the function');
+  if(t.t==='n')return ()=>t.v;
+  if(t.t==='id'){
+   if(t.v==='x')return x=>x;
+   if(t.v==='pi')return ()=>Math.PI;if(t.v==='e')return ()=>Math.E;
+   const funcs={sin:Math.sin,cos:Math.cos,tan:Math.tan,sqrt:Math.sqrt,abs:Math.abs,ln:Math.log,log:Math.log10,exp:Math.exp};
+   if(funcs[t.v]){if(!peek()||peek().t!=='(')throw Error('Use '+t.v+'(...)');take();const a=expr();if(!peek()||take().t!==')')throw Error('Missing closing parenthesis');return x=>funcs[t.v](a(x))}
+   throw Error('Unsupported name: '+t.v);
+  }
+  if(t.t==='('){const a=expr();if(!peek()||take().t!==')')throw Error('Missing closing parenthesis');return a}
+  if(t.t==='-'){const a=primary();return x=>-a(x)}
+  if(t.t==='+')return primary();
+  throw Error('Check the function syntax');
+ }
+ function power(){let a=primary();if(peek()&&peek().t==='^'){take();const b=unary();const old=a;a=x=>Math.pow(old(x),b(x))}return a}
+ function unary(){if(peek()&&peek().t==='-'){take();const a=unary();return x=>-a(x)}if(peek()&&peek().t==='+'){take();return unary()}return power()}
+ function term(){let a=unary();while(peek()&&['*','/'].includes(peek().t)){const op=take().t,b=unary(),old=a;a=x=>op==='*'?old(x)*b(x):old(x)/b(x)}return a}
+ function expr(){let a=term();while(peek()&&['+','-'].includes(peek().t)){const op=take().t,b=term(),old=a;a=x=>op==='+'?old(x)+b(x):old(x)-b(x)}return a}
+ const f=expr();if(p!==ts.length)throw Error('Could not understand the rest of the expression');return f;
+}
+function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);drawGraph()}
+function niceStep(raw){const p=Math.pow(10,Math.floor(Math.log10(raw))),n=raw/p;return (n<2?1:n<5?2:5)*p}
+function drawGraph(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
+ const px=x=>w/2+(x-centerX)*scale, py=y=>h/2-(y-centerY)*scale;
+ const step=niceStep(75/scale);
+ ctx.lineWidth=1;ctx.strokeStyle='#e3ebf7';ctx.fillStyle='#7186a3';ctx.font='12px system-ui';
+ for(let x=Math.floor((centerX-w/(2*scale))/step)*step;x<=centerX+w/(2*scale);x+=step){let xx=px(x);ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,h);ctx.stroke();if(Math.abs(x)>1e-8)ctx.fillText(Number(x.toPrecision(3)),xx+4,h/2+16)}
+ for(let y=Math.floor((centerY-h/(2*scale))/step)*step;y<=centerY+h/(2*scale);y+=step){let yy=py(y);ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();if(Math.abs(y)>1e-8)ctx.fillText(Number(y.toPrecision(3)),w/2+6,yy-4)}
+ ctx.strokeStyle='#344d6e';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,py(0));ctx.lineTo(w,py(0));ctx.moveTo(px(0),0);ctx.lineTo(px(0),h);ctx.stroke();
+ if(!compiled)return;
+ ctx.strokeStyle='#1769ee';ctx.lineWidth=2.5;ctx.beginPath();let started=false,prev=null;
+ for(let sx=0;sx<=w;sx+=1){const x=centerX+(sx-w/2)/scale;let y;try{y=compiled(x)}catch(e){y=NaN}const sy=py(y);
+  if(!Number.isFinite(y)||Math.abs(y)>1e7||!Number.isFinite(sy)|| (prev!==null&&Math.abs(sy-prev)>h*1.5)){started=false;prev=Number.isFinite(sy)?sy:null;continue}
+  if(!started){ctx.moveTo(sx,sy);started=true}else ctx.lineTo(sx,sy);prev=sy;
+ }ctx.stroke();
+}
+function render(){try{compiled=parse(input.value);errorBox.textContent='';legend.textContent='f(x) = '+input.value;drawGraph()}catch(e){compiled=null;errorBox.textContent=e.message;drawGraph()}}
+document.getElementById('draw').onclick=render;
+input.addEventListener('input',()=>{clearTimeout(window.drawTimer);window.drawTimer=setTimeout(render,250)});
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{input.value=b.dataset.f;render()});
+document.getElementById('plus').onclick=()=>{scale=Math.min(scale*1.25,500);drawGraph()};
+document.getElementById('minus').onclick=()=>{scale=Math.max(scale/1.25,5);drawGraph()};
+document.getElementById('reset').onclick=()=>{centerX=0;centerY=0;scale=48;drawGraph()};
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,cx:centerX,cy:centerY};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;centerX=drag.cx-(e.clientX-drag.x)/scale;centerY=drag.cy+(e.clientY-drag.y)/scale;drawGraph()});
+canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
+canvas.addEventListener('wheel',e=>{e.preventDefault();const factor=e.deltaY<0?1.12:1/1.12;scale=Math.max(5,Math.min(500,scale*factor));drawGraph()},{passive:false});
+window.addEventListener('resize',resize);render();resize();
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;document.getElementById('install').hidden=false});
+document.getElementById('install').onclick=async()=>{if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}};
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>
